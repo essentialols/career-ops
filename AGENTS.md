@@ -1,5 +1,54 @@
 # Career-Ops -- AI Job Search Pipeline
 
+## This copy (fork notes)
+
+This repository, `essentialols/career-ops`, is a personal fork of the career-ops project. GitHub lists its parent as `career-ops-hq/career-ops`; the files here (`package.json`, `update-system.mjs`, `README.md`, `CONTRIBUTING.md`) still name `santifer/career-ops`. Upstream's documentation applies: `README.md`, `docs/`, `DATA_CONTRACT.md`, `CONTRIBUTING.md`, and everything in this file below this section. Where this section and the upstream text disagree, this section describes what the code in this copy does.
+
+`VERSION` is 1.8.1. The commit list on `main` shows no upstream commits after 2026-06-03; every later commit is a change made in this fork.
+
+### What this fork changed
+
+Taken from this repository's own commits on `main`:
+
+- **Resume/CV generation is removed** (PR #2, merged 2026-10-01). Deleted: `generate-pdf.mjs`, `generate-latex.mjs`, `cv-sync-check.mjs`, `modes/pdf.md`, `modes/latex.md`, `templates/cv-template.html`, `templates/cv-template.tex`, the `fonts/` directory, `examples/ats-normalization-test.md`, the `pdf` and `sync-check` npm scripts, and the `cv:` and `auto_pdf_score_threshold` settings in `config/profile.example.yml`. There is no `pdf` or `latex` mode. The tracker keeps its PDF column because the merge, verify and dashboard code parse it; `batch/batch-prompt.md`, `modes/oferta.md` and `modes/auto-pipeline.md` say to write `❌` there.
+- **LinkedIn provider** (`providers/linkedin.mjs`), which exists only in this fork. It fetches LinkedIn's public job search page over HTTP with a browser User-Agent and parses job cards out of the HTML with regular expressions. It is never auto-detected from `careers_url`; `scan.mjs` runs it once per entry of a top-level `linkedin_searches` list in `portals.yml`. Entry fields the code reads: `name` (required), `keywords` (required), `enabled`, `location`, `distance`, `experience`, `job_type`, `workplace`, `salary_bucket`, `time_posted`, `under_10`, `easy_apply`, `company_ids`. Only the first results page is fetched, sorted by date.
+- **`node scan.mjs --linkedin-only`** skips `tracked_companies` and runs only the `linkedin_searches` entries.
+- **More scan filters** in `scan.mjs`. Each reads an optional top-level key in `portals.yml` and runs after the title and location filters, before dedup: `freshness_filter.max_days`, `salary_filter.min_salary`, `workplace_filter.allow`, `employment_filter.allow`, `seniority_filter.min_level` (`intern`, `entry`, `associate`, `mid_senior`, `director`, `executive`), `description_filter.require_any` / `exclude_any`, `company_filter.block` / `allow`, and `early_applicant_only`. A job that lacks the field a filter looks at passes that filter. Seniority is inferred from title keywords, and a title with no keyword counts as `associate`, so a `min_level` above `associate` drops such titles.
+- **Providers return more fields** for those filters: all of them return `publishedAt` and `salary` where the source has them; `ashby`, `greenhouse` and `lever` also return `workplaceType`, `employmentType` and `description`; `linkedin` returns `earlyApplicant`.
+- **Fixes**: `scan.mjs` creates `data/pipeline.md` when it is missing; Workable salary strings with thousands separators parse correctly; Lever's `createdAt` is emitted as an ISO date string so the freshness filter applies to it (PR #1).
+- `.gitignore` also ignores `docs/strategy/`.
+
+Providers present in `providers/`: `ashby`, `greenhouse`, `lever`, `linkedin`, `local-parser`, `recruitee`, `smartrecruiters`, `workable`. The Main Files table below names only three of them.
+
+### Working in this copy
+
+```bash
+npm install                         # no lockfile is committed (package-lock.json is gitignored)
+npx playwright install chromium     # needed by scan.mjs --verify and check-liveness.mjs
+npm run doctor                      # setup check (doctor.mjs)
+node test-all.mjs --quick           # test suite without the dashboard build; .github/workflows/test.yml runs this on Node 20
+node test-all.mjs                   # same, plus a go build of dashboard/
+node scan.mjs --dry-run             # scan without writing data/pipeline.md or data/scan-history.tsv (still makes the network requests)
+cd dashboard && go build -o career-dashboard .   # dashboard/go.mod declares go 1.24.2
+```
+
+- Scanner flags that exist: `--dry-run`, `--company <name>`, `--verify`, `--linkedin-only`. The `CAREER_OPS_PORTALS` environment variable overrides the `portals.yml` path. `--company` narrows `tracked_companies` only; `linkedin_searches` entries still run.
+- `scan.mjs` and `providers/linkedin.mjs` are the only reference for `linkedin_searches`, the filters above and `--linkedin-only`. `templates/portals.example.yml`, `modes/scan.md` and `docs/SCRIPTS.md` do not mention them, and `test-all.mjs` has no tests for them. The `Job` typedef in `providers/_types.js` does not list `earlyApplicant`.
+- `test-all.mjs` fails if this file loses any of the sections named Data Contract, Update Check, Ethical Use, Offer Verification, Canonical States, TSV Format, First Run or Onboarding, and if a tracked `.md`, `.mjs`, `.sh`, `.go` or `.yml` file outside `README.md`, `CLAUDE.md`, `LICENSE` and `test-all.mjs` contains an absolute macOS home-directory path. It also runs `update-system.mjs check`, which makes HTTPS requests to GitHub.
+- GitHub lists no Actions runs for this fork (checked 2026-12-16), so the workflows in `.github/workflows/` have not checked any change made here. Run `node test-all.mjs --quick` yourself.
+- Wording that still describes PDF or CV generation, left over from before the removal: `batch/README.md`, `modes/patterns.md`, the `_shared.md` files under `modes/de`, `modes/fr`, `modes/ja`, `modes/pt`, `modes/ru`, `modes/tr` and `modes/ua`, and `README.es.md`. Follow the English modes and this file.
+- `CLAUDE.md` is a second full copy of these instructions that also imports this file; it lacks the Turkish modes and the `update` mode listed here. `CLAUDE.md` and `README.md` refer to `.opencode/commands/` and `.gemini/commands/`, which are not in this tree. The Language Modes section below does not list `modes/pt`, `modes/ru` or `modes/ua`, which exist.
+
+### Do not do without the owner
+
+- **Do not apply upstream updates.** `node update-system.mjs apply` (also `npm run update` and the `update` mode) fetches `main` of `santifer/career-ops` and checks out every path in its `SYSTEM_PATHS` list from it, then commits. The list includes `scan.mjs`, `providers/`, `templates/`, `docs/`, `README.md`, `package.json`, `doctor.mjs`, `test-all.mjs`, `batch/batch-prompt.md`, `batch/batch-runner.sh`, most of `modes/`, `.agents/`, `CLAUDE.md`, this file and `update-system.mjs` itself, so it replaces this fork's versions of those files with upstream's. `check` only compares version numbers and prints JSON. If the Update Check step below reports `update-available`, say that applying it overwrites the changes listed above, and apply only if the owner still asks for it.
+- Do not open issues or pull requests against the upstream project. `CONTRIBUTING.md` lists LinkedIn scraping among the things upstream does not accept.
+- Scans send requests to third-party sites (the ATS endpoints and LinkedIn's public job search). Run `scan.mjs`, and set up any recurring scan, only when the owner asks. The LinkedIn provider sleeps 2 seconds before each request and does not retry; `scan.mjs` runs up to 10 targets at once, so several `linkedin_searches` entries are requested at about the same time. The provider reports HTTP 429 and 999 as rate limiting.
+- `batch/batch-runner.sh` starts `claude -p --dangerously-skip-permissions` workers; `gemini-eval.mjs` calls the Gemini API with `GEMINI_API_KEY` from `.env`. Run either only when asked.
+- This repository is public. Never commit personal data or paste it into tracked files, commit messages or pull request text. Gitignored here: `cv.md`, `config/profile.yml`, `modes/_profile.md`, `portals.yml`, `data/applications.md`, `data/pipeline.md`, `data/scan-history.tsv`, `reports/*.md`, `output/`, `jds/`, `writing-samples/` (except its README), `docs/strategy/`, `.env`, and the batch input, state, logs and tracker additions. **Not gitignored**, although they hold user data: `article-digest.md`, `data/follow-ups.md`, anything under `interview-prep/` (the tracked `interview-prep/story-bank.md` is an empty template that the evaluation modes append stories to), and `data/applications.md.bak` (written by `normalize-statuses.mjs` and `dedup-tracker.mjs`). Stage files by name; do not use `git add -A` or `git commit -a` here.
+
+---
+
 ## Origin
 
 This system was built and used by [santifer](https://santifer.io) to evaluate 740+ job offers, generate 100+ tailored CVs, and land a Head of Applied AI role. The archetypes, scoring logic, negotiation scripts, and proof point structure all reflect his specific career search in AI/automation roles.
